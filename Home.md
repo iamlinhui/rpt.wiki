@@ -1,17 +1,5 @@
 ### 基于Netty实现的TCP代理工具
 
-运行于TCP协议之上的协议：
-
-- HTTP协议：超文本传输协议，用于普通浏览
-- HTTPS协议：安全超文本传输协议，身披SSL外衣的HTTP协议
-- FTP协议：文件传输协议，用于文件传输
-- POP3协议：邮局协议，收邮件使用
-- SMTP协议：简单邮件传输协议，用来发送电子邮件
-- Telnet协议：远程登陆协议，通过一个终端登陆到网络
-- SSH协议：安全外壳协议，用于加密安全登陆，替代安全性差的Telnet协议
-- RDP协议：远程桌面协议，是一个多通道的协议，让用户连上提供终端服务的电脑
-- SOCKS协议: 防火墙安全会话转换协议
-
 服务端配置`server.yml`
 
 ```yaml
@@ -57,7 +45,14 @@ config:
     description: tomcat
 ```
 
+首先在jar包的当前目录,新建conf文件夹,并将相应的配置文件放进去
+
 启动脚本
 ```shell
 java -server -d64 -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Dnetworkaddress.cache.ttl=600 -Djava.security.egd=file:/dev/./urandom -Djava.awt.headless=true -Duser.timezone=Asia/Shanghai -Dclient.encoding.override=UTF-8 -Dfile.encoding=UTF-8 -Xbootclasspath/a:./conf -jar rdp*.jar  > /dev/null 2>&1 & echo $! > pid.file &
+```
+
+关闭脚本
+```shell
+kill $(cat pid.file)
 ```
