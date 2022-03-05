@@ -1,6 +1,6 @@
 ### 基于Netty实现的TCP代理工具
 
-服务端配置`server.yml`
+## 服务端配置`server.yml`
 
 ```yaml
 #服务端绑定IP
@@ -15,7 +15,7 @@ clientKey:
   - 4befea7e-a61c-4979-b012-47659bab6f21
 ```
 
-客户端配置`client.yml`
+## 客户端配置`client.yml`
 
 ```yaml
 #服务端IP
@@ -45,6 +45,7 @@ config:
     description: tomcat
 ```
 
+## 部署
 首先在jar包的当前目录,新建conf文件夹,并将相应的配置文件放进去
 
 启动脚本
