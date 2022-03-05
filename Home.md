@@ -49,9 +49,10 @@ config:
 
 启动脚本
 ```shell
-java -server -d64 -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Dnetworkaddress.cache.ttl=600 -Djava.security.egd=file:/dev/./urandom \
--Djava.awt.headless=true -Duser.timezone=Asia/Shanghai -Dclient.encoding.override=UTF-8 -Dfile.encoding=UTF-8 \
--Xbootclasspath/a:./conf -jar rdp*.jar  > /dev/null 2>&1 & echo $! > pid.file &
+java -server -d64 -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Dnetworkaddress.cache.ttl=600 \
+-Djava.security.egd=file:/dev/./urandom -Djava.awt.headless=true -Duser.timezone=Asia/Shanghai \
+-Dclient.encoding.override=UTF-8 -Dfile.encoding=UTF-8 -Xbootclasspath/a:./conf \
+-jar rdp*.jar  > /dev/null 2>&1 & echo $! > pid.file &
 ```
 
 关闭脚本
