@@ -8,6 +8,9 @@
 
 建立CA之后，我们要创建client和server的证书，然后client和server的证书都有了，导入程序中就实现了双向认证，如果只是对server进行颁发证书的话，那就是单项认证的SSL。
 
+## 下载OpenSSL
+[下载Windows版openssl](http://slproweb.com/products/Win32OpenSSL.html) ,解压找到bin目录中的openssl.exe
+
 ## 建立CA
 ```txt
 req -new -x509 -keyout ca.key -out ca.crt -days 36500
