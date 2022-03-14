@@ -59,7 +59,7 @@ java -server -d64 -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Dnetworkaddress.cache.t
 kill $(cat pid.file)
 ```
 
-## 注册rdp-client.jar为Windows服务
+## 注册rpt-client.jar为Windows服务
 下载 [winsw工具](https://github.com/winsw/winsw/releases) ,将WinSW-x64.exe文件重命名为rpt-client.exe, 
 和rpt-client.jar放在同一个目录中, 在该目录中新建文件rpt-client.xml文件,写入如下内容
 ```xml
