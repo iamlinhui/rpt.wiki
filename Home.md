@@ -51,7 +51,7 @@ config:
 java -server -d64 -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Dnetworkaddress.cache.ttl=600 \
      -Djava.security.egd=file:/dev/./urandom -Djava.awt.headless=true -Duser.timezone=Asia/Shanghai \
      -Dclient.encoding.override=UTF-8 -Dfile.encoding=UTF-8 -Xbootclasspath/a:./conf \
-     -jar rdp*.jar  > /dev/null 2>&1 & echo $! > pid.file &
+     -jar rpt*.jar  > /dev/null 2>&1 & echo $! > pid.file &
 ```
 
 关闭脚本`stop.sh`
@@ -60,15 +60,15 @@ kill $(cat pid.file)
 ```
 
 ## 注册rdp-client.jar为Windows服务
-下载 [winsw工具](https://github.com/winsw/winsw/releases) ,将WinSW-x64.exe文件重命名为rdp-client.exe, 
-和rdp-client.jar放在同一个目录中, 在该目录中新建文件rdp-client.xml文件,写入如下内容
+下载 [winsw工具](https://github.com/winsw/winsw/releases) ,将WinSW-x64.exe文件重命名为rpt-client.exe, 
+和rpt-client.jar放在同一个目录中, 在该目录中新建文件rpt-client.xml文件,写入如下内容
 ```xml
 <service>
-  <id>rdp-client</id>
-  <name>rdp-client</name>
-  <description>rdp-client</description>
+  <id>rpt-client</id>
+  <name>rpt-client</name>
+  <description>rpt-client</description>
   <executable>java</executable>
-  <arguments>-server -d64 -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Dnetworkaddress.cache.ttl=600 -Djava.security.egd=file:/dev/./urandom -Djava.awt.headless=true -Duser.timezone=Asia/Shanghai -Dclient.encoding.override=UTF-8 -Dfile.encoding=UTF-8 -Xbootclasspath/a:./conf -jar rdp-client.jar</arguments>
+  <arguments>-server -d64 -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Dnetworkaddress.cache.ttl=600 -Djava.security.egd=file:/dev/./urandom -Djava.awt.headless=true -Duser.timezone=Asia/Shanghai -Dclient.encoding.override=UTF-8 -Dfile.encoding=UTF-8 -Xbootclasspath/a:./conf -jar rpt-client.jar</arguments>
 </service>
 ```
-执行`rdp-client.exe install`即可完成注册为Windows服务
+执行`rpt-client.exe install`即可完成注册为Windows服务
