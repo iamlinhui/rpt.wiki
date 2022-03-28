@@ -5,7 +5,9 @@
 serverIp: 0.0.0.0
 #服务端与客户端通讯端口
 serverPort: 6167
-#服务端的传输速度限制,单位bytes/s,为0时不限制
+#服务端暴露的HTTP复用端口
+httpPort: 80
+#服务端的传输速度限制 单位bytes/s 为0则不限制
 serverLimit: 1048576
 #授权给客户端的秘钥
 clientKey:
@@ -25,21 +27,27 @@ clientKey: b0cc39c7-1b78-4ff6-9486-020399f569e9
 
 # remotePort与localPort映射配置
 config:
-  # 服务暴露端口
-  - remotePort: 4389
-    # 客户端连接目标端口
-    localPort: 3389
+  - # 传输协议类型 (TCP或者HTTP) 不填写默认就是TCP
+    proxyType: TCP
     # 客户端连接目标IP
     localIp: 127.0.0.1
+    # 客户端连接目标端口
+    localPort: 3389
+    # 服务暴露端口
+    remotePort: 4389
     # 描述
     description: rdp
-  - remotePort: 7379
-    localPort: 6379
+    
+  - proxyType: TCP
     localIp: 127.0.0.1
+    localPort: 6399
+    remotePort: 7379
     description: redis
-  - remotePort: 9080
-    localPort: 8080
+    
+  - proxyType: HTTP
     localIp: 127.0.0.1
+    localPort: 8080
+    domain: localhost
     description: tomcat
 ```
 
