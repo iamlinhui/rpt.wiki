@@ -5,8 +5,14 @@
 serverIp: 0.0.0.0
 #服务端与客户端通讯端口
 serverPort: 6167
-#服务端暴露的HTTP复用端口
+#服务端暴露的HTTP重定向端口
 httpPort: 80
+#服务端暴露的HTTPS复用端口
+httpsPort: 443
+# 域名证书公钥(需替换)
+domainCert: server.crt
+# 域名证书私钥(需替换)
+domainKey: pkcs8_server.key
 #授权给客户端的秘钥
 clientKey:
   - b0cc39c7-1b78-4ff6-9486-020399f569e9
