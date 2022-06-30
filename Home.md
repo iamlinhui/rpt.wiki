@@ -13,6 +13,8 @@ httpsPort: 443
 domainCert: server.crt
 # 域名证书私钥(需替换)
 domainKey: pkcs8_server.key
+# 是否限制连接暴露端口的IP必须在当前地区国家
+ipFilter: true
 #授权给客户端的秘钥
 token:
   - clientKey: b0cc39c7-1b78-4ff6-9486-020399f569e9
