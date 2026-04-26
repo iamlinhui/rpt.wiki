@@ -70,13 +70,19 @@ graph LR
 ### 消息帧格式
 
 ```mermaid
-packet-beta
-  0-31: "帧长度 (4 Bytes)"
-  32-63: "messageType (4 Bytes)"
-  64-95: "serializationType (4 Bytes)"
-  96-127: "metaLength (4 Bytes)"
-  128-191: "meta (变长)"
-  192-255: "data (变长, 零拷贝 ByteBuf)"
+graph LR
+    A["帧长度<br/>4 Bytes"] --> B["messageType<br/>4 Bytes"]
+    B --> C["serializationType<br/>4 Bytes"]
+    C --> D["metaLength<br/>4 Bytes"]
+    D --> E["meta<br/>变长"]
+    E --> F["data<br/>变长, 零拷贝 ByteBuf"]
+
+    style A fill:#e3f2fd,stroke:#1565c0
+    style B fill:#e3f2fd,stroke:#1565c0
+    style C fill:#e3f2fd,stroke:#1565c0
+    style D fill:#e3f2fd,stroke:#1565c0
+    style E fill:#fff3e0,stroke:#e65100
+    style F fill:#e8f5e9,stroke:#2e7d32
 ```
 
 - **帧长度**：`LengthFieldBasedFrameDecoder` / `LengthFieldPrepender` 处理，最大 16MB
