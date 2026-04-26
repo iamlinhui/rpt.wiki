@@ -1,7 +1,3 @@
-<p align="center">
-  <img alt="rpt" height="120" src="doc/rpt.png" width="120"/>
-</p>
-
 <h1 align="center">RPT - Reverse Proxy Tool</h1>
 
 <p align="center">
