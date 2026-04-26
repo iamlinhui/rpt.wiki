@@ -6,41 +6,81 @@ RPT 的协议设计、网络模型和核心技术细节。
 
 ## 整体架构
 
+```mermaid
+graph TB
+    subgraph "公网服务器 rpt-server"
+        SA["ServerApplication<br/>:6167 mTLS"]
+        HA["HttpApplication<br/>:80 HTTP"]
+        HSA["HttpsApplication<br/>:443 HTTPS"]
+        DA["DashboardApp<br/>:8000 Web"]
+        RE["RegisterExecutor<br/>TCP/UDP 动态端口"]
+        SCC["ServerChannelCache<br/>连接/域名状态"]
+        TSC["TrafficStatsCache<br/>流量/流速统计"]
+
+        SA --- RE
+        SA --- SCC
+        SA --- TSC
+        HA --- SCC
+        HSA --- SCC
+        DA --- SCC
+        DA --- TSC
+    end
+
+    subgraph "SSL 加密隧道"
+        TUN["🔒 mTLS 加密通道<br/>Protostuff / JSON 序列化"]
+    end
+
+    subgraph "内网环境 rpt-client"
+        CC["控制连接<br/>注册/心跳/通知"]
+        PP["代理连接池<br/>TLS 连接复用"]
+        LC["本地连接"]
+
+        PP --> RDP["RDP<br/>:3389"]
+        PP --> SSH["SSH<br/>:22"]
+        PP --> WEB["Web<br/>:8080"]
+        PP --> DB["DB<br/>:3306"]
+    end
+
+    SA <--> TUN
+    TUN <--> CC
+    TUN <--> PP
 ```
-┌──────────────────────────────────────────────────┐
-│                  rpt-server (公网)                 │
-│                                                    │
-│  ServerApplication (:6167)  ←── mTLS 客户端通讯     │
-│  HttpApplication   (:80)    ←── HTTP 域名路由       │
-│  HttpsApplication  (:443)   ←── HTTPS 域名路由      │
-│  DashboardApp      (:8000)  ←── Web 管理面板        │
-│  RegisterExecutor           ←── TCP/UDP 动态端口绑定 │
-│                                                    │
-│  ServerChannelCache         ←── 连接/域名/流量状态    │
-│  TrafficStatsCache          ←── 流量统计 + 流速计算   │
-└──────────────────────────────────────────────────┘
-                    ↕ SSL 加密隧道
-┌──────────────────────────────────────────────────┐
-│               rpt-client (内网)                    │
-│                                                    │
-│  控制连接 ←── 注册/心跳/连接通知                      │
-│  代理连接池 ←── 数据转发（TLS 连接复用）               │
-│  本地连接 ←── 连接内网服务                            │
-└──────────────────────────────────────────────────┘
+
+## 连接模型
+
+```mermaid
+graph LR
+    subgraph "Client → Server 连接"
+        CTRL["控制连接<br/>单条 mTLS"]
+        P1["代理连接 1<br/>独立 TLS"]
+        P2["代理连接 2<br/>独立 TLS"]
+        P3["代理连接 3<br/>独立 TLS"]
+    end
+
+    CTRL -->|"REGISTER / AUTH<br/>CONNECTED / DISCONNECTED<br/>KEEPALIVE"| S["rpt-server"]
+    P1 -->|"DATA (session A)"| S
+    P2 -->|"DATA (session B)"| S
+    P3 -->|"DATA (session C)"| S
 ```
+
+每个代理会话一条独立 TLS 连接，完全隔离，一个会话故障不影响其他。
 
 ## 协议设计
 
 ### 消息帧格式
 
-```
-┌──────────┬──────────────────┬───────────────────────┬────────────┬──────────┬─────────┐
-│ 帧长度(4B)│ messageType(4B) │ serializationType(4B) │ metaLen(4B)│ meta(变长)│ data(变长)│
-└──────────┴──────────────────┴───────────────────────┴────────────┴──────────┴─────────┘
+```mermaid
+packet-beta
+  0-31: "帧长度 (4 Bytes)"
+  32-63: "messageType (4 Bytes)"
+  64-95: "serializationType (4 Bytes)"
+  96-127: "metaLength (4 Bytes)"
+  128-191: "meta (变长)"
+  192-255: "data (变长, 零拷贝 ByteBuf)"
 ```
 
 - **帧长度**：`LengthFieldBasedFrameDecoder` / `LengthFieldPrepender` 处理，最大 16MB
-- **messageType**：消息类型枚举
+- **messageType**：消息类型枚举（见下表）
 - **serializationType**：序列化方式（Protostuff / JSON）
 - **meta**：控制信息（channelId、serverId、remoteConfig 等）
 - **data**：业务数据载荷（ByteBuf 零拷贝引用）
@@ -56,20 +96,25 @@ RPT 的协议设计、网络模型和核心技术细节。
 | `TYPE_KEEPALIVE` | 双向 | 心跳保活 |
 | `TYPE_DATA` | 双向 | 业务数据转发 |
 
-### 连接模型
-
-```
-控制连接（单条 mTLS）── REGISTER / AUTH / CONNECTED / DISCONNECTED / KEEPALIVE
-代理连接1（独立 TLS）── DATA (session A)
-代理连接2（独立 TLS）── DATA (session B)
-代理连接3（独立 TLS）── DATA (session C)
-```
-
-每个代理会话一条独立 TLS 连接，完全隔离，一个会话故障不影响其他。
-
 ## 安全模型
 
-RPT 实现了 **5 层安全防护**：
+```mermaid
+graph TB
+    REQ["外部请求"] --> L1
+
+    subgraph "5 层安全防护"
+        L1["🔒 传输层<br/>强制 mTLS (OpenSSL)"]
+        L2["🔑 身份层<br/>clientKey UUID 授权"]
+        L3["🌍 网络层<br/>IP 地域过滤 (GeoIP)"]
+        L4["🚪 端口层<br/>minPort ~ maxPort 范围授权"]
+        L5["🔐 应用层<br/>HTTP Basic Auth"]
+        L6["📏 帧层<br/>16MB 上限"]
+
+        L1 --> L2 --> L3 --> L4 --> L5 --> L6
+    end
+
+    L6 --> OK["✅ 允许通过"]
+```
 
 | 层级 | 机制 | 说明 |
 |------|------|------|
@@ -82,14 +127,19 @@ RPT 实现了 **5 层安全防护**：
 
 ## 零拷贝传输
 
-数据转发全链路零拷贝：
+```mermaid
+graph LR
+    A["网卡接收"] --> B["TLS 解密"]
+    B --> C["LengthFieldBasedFrameDecoder"]
+    C --> D["MessageDecoder<br/>retainedSlice()"]
+    D --> E["Message.dataBuf<br/>ByteBuf 引用"]
+    E --> F["MessageEncoder<br/>writeBytes(dataBuf)"]
+    F --> G["TLS 加密"]
+    G --> H["网卡发送"]
 
-```
-接收 → TLS 解密 → LengthFieldBasedFrameDecoder
-  → MessageDecoder: byteBuf.retainedSlice()   ← 不复制，共享内存
-  → Message.dataBuf (ByteBuf 引用)
-  → MessageEncoder: out.writeBytes(dataBuf)    ← 直接写入
-  → TLS 加密 → 发送
+    style D fill:#e8f5e9,stroke:#2e7d32
+    style E fill:#e8f5e9,stroke:#2e7d32
+    style F fill:#e8f5e9,stroke:#2e7d32
 ```
 
 关键方法：
@@ -99,86 +149,141 @@ RPT 实现了 **5 层安全防护**：
 
 ## 背压流控
 
-通过 Netty 的 `channelWritabilityChanged` + `autoRead` 实现：
+```mermaid
+sequenceDiagram
+    participant E as 外部连接
+    participant T as TcpHandler
+    participant P as ProxyChannel
 
-```java
-// TcpHandler.java
-public void channelWritabilityChanged(ChannelHandlerContext ctx) {
-    Channel proxyChannel = ctx.channel().attr(Server.PROXY).get();
-    if (proxyChannel != null) {
-        proxyChannel.config().setAutoRead(ctx.channel().isWritable());
-    }
-}
+    Note over E,P: 正常流转
+    E->>T: 数据
+    T->>P: 转发
+
+    Note over E,P: 下游写满
+    P-->>T: isWritable() = false
+    T-->>E: setAutoRead(false) 暂停读取
+    Note over E: 停止读取，TCP 窗口通知对方减速
+
+    Note over E,P: 下游恢复
+    P-->>T: isWritable() = true
+    T-->>E: setAutoRead(true) 恢复读取
 ```
-
-当下游写缓冲区满（`isWritable() = false`）时，暂停上游读取，防止 OOM。写缓冲区释放后自动恢复。
 
 ## TCP 代理流程
 
-```
-1. 外部连接 → TcpHandler.channelActive()
-   → 暂停读取 (autoRead=false)
-   → 向客户端发送 TYPE_CONNECTED
+```mermaid
+sequenceDiagram
+    participant U as 🌐 外部用户
+    participant S as 🖥️ rpt-server
+    participant C as 💻 rpt-client
+    participant L as 🏠 本地服务
 
-2. 客户端收到 TYPE_CONNECTED
-   → 从连接池取 proxyConn
-   → 连接本地服务 (localIp:localPort)
-   → 回复 TYPE_CONNECTED
+    U->>S: TCP 连接 (remotePort)
+    S->>S: TcpHandler.channelActive()<br/>autoRead=false
+    S->>C: TYPE_CONNECTED (channelId)
 
-3. 服务端收到 TYPE_CONNECTED
-   → 绑定 proxyChannel ↔ externalChannel
-   → 恢复读取 (autoRead=true)
+    C->>C: 从连接池取 proxyConn
+    C->>L: 连接 localIp:localPort
+    C->>S: TYPE_CONNECTED (回复)
 
-4. 数据双向转发
-   外部 → TcpHandler → TYPE_DATA → 客户端 → 本地服务
-   本地服务 → 客户端 → TYPE_DATA → DataExecutor → 外部
+    S->>S: 绑定 proxyChannel ↔ externalChannel<br/>autoRead=true
+
+    loop 数据双向转发
+        U->>S: 数据
+        S->>C: TYPE_DATA
+        C->>L: 转发
+        L->>C: 响应
+        C->>S: TYPE_DATA
+        S->>U: 响应
+    end
+
+    U->>S: 断开
+    S->>C: TYPE_DISCONNECTED
+    C->>L: 关闭
+    C->>C: proxyConn 归还连接池
 ```
 
 ## HTTP 代理流程
 
-```
-1. 外部 HTTP 请求 → HttpServerCodec → HttpObjectAggregator → RequestHandler
+```mermaid
+sequenceDiagram
+    participant U as 🌐 浏览器
+    participant S as 🖥️ rpt-server
+    participant C as 💻 rpt-client
+    participant L as 🏠 Web 服务
 
-2. RequestHandler.channelRead0()
-   → 解析 Host 头获取域名
-   → 查找 ServerDomainChannelMap
-   → Basic Auth 验证（如果配置了 token）
-   → 暂存请求，暂停读取
-   → 向客户端发送 TYPE_CONNECTED
+    U->>S: HTTP 请求 (Host: test.domain.com)
+    S->>S: HttpServerCodec 解析
+    S->>S: 域名路由查找
+    S->>S: Basic Auth 验证 (可选)
+    S->>S: 暂存请求, autoRead=false
+    S->>C: TYPE_CONNECTED
 
-3. 客户端回复 TYPE_CONNECTED
-   → ConnectedExecutor 绑定 proxyChannel ↔ localChannel
-   → 触发 userEventTriggered(ProxyType.HTTP)
+    C->>L: 连接 localIp:localPort
+    C->>S: TYPE_CONNECTED (回复)
 
-4. RequestHandler.userEventTriggered()
-   → 移除 HttpServerCodec + HttpObjectAggregator  ← 关键！
-   → 重新编码暂存的请求为原始字节，发送
-   → 之后退化为原始 TCP 透传（支持 WebSocket）
+    S->>S: 🔑 移除 HttpServerCodec<br/>🔑 移除 HttpObjectAggregator
+    S->>S: 重新编码暂存请求为原始字节
+    S->>C: TYPE_DATA (HTTP 请求)
+    C->>L: 转发
+
+    Note over S,L: 之后退化为原始 TCP 透传<br/>支持 WebSocket / HTTP2
+
+    L->>C: HTTP 响应
+    C->>S: TYPE_DATA
+    S->>U: HTTP 响应
 ```
 
 ## UDP 代理流程
 
-```
-1. 外部 UDP 数据报 → UdpHandler.channelRead0()
-   → 以 sender IP:Port 作为虚拟 channelId
-   → 检查 lastActiveMap 更新活跃时间
+```mermaid
+sequenceDiagram
+    participant U as 🌐 UDP 客户端
+    participant S as 🖥️ rpt-server
+    participant C as 💻 rpt-client
+    participant L as 🏠 UDP 服务
 
-2. 首次：
-   → 缓冲数据到 channelBufferMap（最多 64 个包）
-   → 向客户端发送 TYPE_CONNECTED
+    U->>S: UDP 数据报
+    S->>S: channelId = sender IP:Port
+    S->>S: 缓冲数据 (最多64包)
+    S->>C: TYPE_CONNECTED
 
-3. 客户端回复 TYPE_CONNECTED
-   → bindProxy() 绑定 proxyChannel
-   → 刷新缓冲数据
+    C->>L: 连接本地 UDP 服务
+    C->>S: TYPE_CONNECTED (回复)
+    S->>S: bindProxy() + 刷新缓冲
 
-4. 后续：直接通过 proxyChannel 发送 TYPE_DATA
+    loop 数据转发
+        U->>S: UDP 数据报
+        S->>S: 更新 lastActiveMap
+        S->>C: TYPE_DATA
+        C->>L: 转发
+        L->>C: 响应
+        C->>S: TYPE_DATA
+        S->>U: UDP 数据报
+    end
 
-5. 超时回收：
-   → cleanIdleSessions() 每 30 秒检查一次
-   → 超过 60 秒未活跃的会话自动 removeSession()
+    Note over S: 60s 无活动
+    S->>S: cleanIdleSessions()
+    S->>C: TYPE_DISCONNECTED
+    C->>L: 关闭
 ```
 
 ## 心跳保活
+
+```mermaid
+sequenceDiagram
+    participant C as rpt-client
+    participant S as rpt-server
+
+    loop 每 30 秒
+        C->>S: TYPE_KEEPALIVE
+        Note over S: 重置 60s 读超时计时器
+    end
+
+    Note over S: 60s 未收到任何数据
+    S->>S: 判定客户端已断开
+    S->>S: 关闭连接, 释放资源
+```
 
 | 端 | 机制 | 间隔 |
 |----|------|------|
@@ -186,20 +291,29 @@ public void channelWritabilityChanged(ChannelHandlerContext ctx) {
 | Java 客户端 | 同上 | 同上 |
 | Go 客户端 | 应用层 keepalive goroutine：15s 检查，30s 写空闲发送 | 30s 写 / 90s 读 |
 
-服务端 60s 内未收到任何数据（包括心跳）则认为客户端已断开，关闭连接。
-
 ## 连接池（Go 客户端）
 
-```go
-Pool {
-    coreSize: 3        // 预热连接数
-    maxSize:  128      // 最大连接数
-    queue:    chan *Conn // 缓冲通道
-}
+```mermaid
+graph LR
+    subgraph "连接池 Pool"
+        Q["chan *Conn<br/>缓冲通道"]
+        C1["TLS Conn 1"]
+        C2["TLS Conn 2"]
+        C3["TLS Conn 3"]
+        Q --- C1
+        Q --- C2
+        Q --- C3
+    end
+
+    INIT["Init()"] -->|"预热 3 条"| Q
+    GET["Get()"] -->|"优先从池取<br/>池空则新建"| Q
+    PUT["Put()"] -->|"归还<br/>池满则关闭"| Q
+
+    C1 -.->|"keepalive goroutine<br/>30s 心跳"| C1
 ```
 
 - `Init()` 时预热 3 条 TLS 连接
 - `Get()` 优先从池中取，池空时同步新建
 - `Put()` 归还连接到池，池满则关闭
 - 每条连接内置 keepalive goroutine
-
+- 最大连接数 128
