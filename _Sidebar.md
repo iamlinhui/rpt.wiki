@@ -1,5 +1,3 @@
-# _Sidebar
-
 * [🏠 Home](Home)
 * **入门**
   * [⚡ 快速开始](Quick-Start)
