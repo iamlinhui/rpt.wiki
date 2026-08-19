@@ -28,7 +28,7 @@ mvn clean package -Dmaven.test.skip=true
 将以下文件上传到公网服务器：
 
 ```
-rpt-server-2.6.1.jar
+rpt-server-2.7.0.jar
 conf/
 ├── server.yml
 ├── ca.crt
@@ -50,7 +50,7 @@ token:
 启动：
 
 ```bash
-java -jar rpt-server-2.6.1.jar -c conf/server.yml
+java -jar rpt-server-2.7.0.jar -c conf/server.yml
 ```
 
 ## 第三步：启动客户端
@@ -73,14 +73,16 @@ config:
 **Java 客户端：**
 
 ```bash
-java -jar rpt-client-2.6.1.jar -c conf/client.yml
+java -jar rpt-client-2.7.0.jar -c conf/client.yml
 ```
 
 **Go 客户端：**
 
 ```bash
-./rpt-client-go -config client.yml
+./rpt-client-go -c client.yml
 ```
+
+> Go 客户端支持 `-config` 与 `-c` 两种参数写法，默认查找 `conf/client.yml`，不存在时回退到 `client.yml`。
 
 ## 第四步：验证
 
@@ -91,4 +93,3 @@ java -jar rpt-client-2.6.1.jar -c conf/client.yml
 - 📝 [服务端配置详解](Server-Configuration)
 - 📝 [客户端配置详解](Client-Configuration)
 - 📦 [生产环境部署](Deployment-Guide)
-

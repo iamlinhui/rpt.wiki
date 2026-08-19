@@ -2,13 +2,17 @@
 
 客户端配置文件 `client.yml` 完整参数说明。
 
+> 配置类：`cn.holmes.rpt.base.config.ClientConfig` / `RemoteConfig`（`rpt-base` 模块）。Java 客户端与 Go 客户端共用同一份配置格式。
+
 ---
 
 ## 完整配置示例
 
+以下为仓库自带示例（`rpt-client/src/main/resources/client.yml` 与 `rpt-client-go/conf/client.yml` 内容一致）：
+
 ```yaml
 # 服务端连接信息
-serverIp: 123.45.67.89
+serverIp: 127.0.0.1
 serverPort: 6167
 
 # SSL 证书路径
@@ -26,14 +30,14 @@ config:
     localIp: 127.0.0.1
     localPort: 3389
     remotePort: 4389
-    description: rdp-tcp
+    description: rdp
 
   # UDP 代理：远程桌面 UDP
   - proxyType: UDP
     localIp: 127.0.0.1
     localPort: 3389
     remotePort: 4389
-    description: rdp-udp
+    description: rdp
 
   # TCP 代理：Redis
   - proxyType: TCP
@@ -46,9 +50,15 @@ config:
   - proxyType: HTTP
     localIp: 127.0.0.1
     localPort: 8080
-    domain: test.domain.com
-    token: admin:admin
+    domain: localhost
+    token: admin:admin           # 可选：Basic Auth 认证 (user:pass)
     description: tomcat
+
+  # SOCKS5 代理：动态目标代理
+  - proxyType: SOCKS5
+    remotePort: 5080             # SOCKS5 监听端口
+    token: admin:admin           # 可选：账密认证 (user:pass)
+    description: socks5
 ```
 
 ## 参数说明
@@ -73,15 +83,15 @@ config:
 
 | 参数 | 类型 | 适用类型 | 说明 |
 |------|------|---------|------|
-| `proxyType` | String | 所有 | 代理类型：`TCP` / `UDP` / `HTTP` |
-| `localIp` | String | 所有 | 内网目标服务 IP |
-| `localPort` | int | 所有 | 内网目标服务端口 |
-| `remotePort` | int | TCP/UDP | 服务端暴露的端口号 |
+| `proxyType` | String | 所有 | 代理类型：`TCP` / `UDP` / `HTTP` / `SOCKS5` |
+| `localIp` | String | TCP/UDP/HTTP | 内网目标服务 IP（SOCKS5 由客户端动态指定，无需配置） |
+| `localPort` | int | TCP/UDP/HTTP | 内网目标服务端口（SOCKS5 由客户端动态指定，无需配置） |
+| `remotePort` | int | TCP/UDP/SOCKS5 | 服务端暴露的端口号 |
 | `domain` | String | HTTP | 访问域名（支持 `*.domain.com` 通配符） |
-| `token` | String | HTTP | HTTP Basic 认证 `用户名:密码`（可选） |
+| `token` | String | HTTP/SOCKS5 | 认证凭据 `用户名:密码`，未配置则无需认证（可选） |
 | `description` | String | 所有 | 描述信息（仅用于标识） |
 
-## 三种代理类型
+## 四种代理类型
 
 ### TCP 代理
 
@@ -119,7 +129,7 @@ config:
 
 ### HTTP 代理
 
-多个客户端共用服务端 80/443 端口，通过 Host 域名区分路由。
+多个客户端共用服务端 `httpPort` 端口，通过 Host 域名区分路由。
 
 ```yaml
 - proxyType: HTTP
@@ -133,14 +143,31 @@ config:
 **访问方式：** `http://test.domain.com` → 域名路由 → `127.0.0.1:8080`
 
 **前提条件：**
-1. 服务端需开启 `httpPort` 或 `httpsPort`
+1. 服务端需开启 `httpPort`
 2. 域名 DNS 需解析到服务端公网 IP（A 记录）
 
 **特性：**
 - 支持 WebSocket（首个 HTTP 请求后自动协议升级）
 - 支持 HTTP/2
 - 支持 Basic Auth 认证（`token: 用户名:密码`）
-- HTTP 自动重定向到 HTTPS（如果同时开启了 httpPort 和 httpsPort）
+
+### SOCKS5 代理
+
+在服务端暴露一个标准 SOCKS5 监听端口，目标地址由 SOCKS5 客户端按连接动态指定，适合任意 TCP 目标的动态代理。
+
+```yaml
+- proxyType: SOCKS5
+  remotePort: 5080     # SOCKS5 监听端口
+  token: admin:admin   # 可选：账密认证 (user:pass)
+  description: socks5
+```
+
+**访问方式：** 将浏览器 / 客户端的 SOCKS5 代理指向 `公网IP:5080`，由 SOCKS5 客户端按连接指定目标地址，经 SSL 隧道由内网客户端代为连接。
+
+**特性：**
+- 标准 SOCKS5 协议
+- 目标 `IP:Port` 由客户端按连接动态指定，无需在 `client.yml` 预配置 `localIp` / `localPort`
+- 可选账密认证（`token: 用户名:密码`，未配置则开放代理）
 
 ## 类型对比
 
@@ -148,7 +175,8 @@ config:
 |------|------|------|------|----------|
 | **TCP** | 需要 `remotePort` | 不需要 | 无 | RDP、SSH、数据库 |
 | **UDP** | 需要 `remotePort` | 不需要 | 无 | DNS、游戏、VoIP |
-| **HTTP** | 复用 80/443 | 需要 `domain` | 可选 Basic Auth | Web 应用、API |
+| **HTTP** | 复用服务端 `httpPort` | 需要 `domain` | 可选 Basic Auth | Web 应用、API |
+| **SOCKS5** | 需要 `remotePort` | 不需要 | 可选账密认证 | 任意 TCP 目标的动态代理 |
 
 ## 常见配置模板
 
@@ -212,6 +240,16 @@ config:
     description: api-server
 ```
 
+### SOCKS5 代理服务器
+
+```yaml
+config:
+  - proxyType: SOCKS5
+    remotePort: 5080
+    token: admin:admin   # 不配置则开放代理
+    description: socks5
+```
+
 ### 代理非本机服务
 
 ```yaml
@@ -228,12 +266,11 @@ config:
 **Java 客户端：**
 
 ```bash
-java -jar rpt-client-2.6.1.jar -c client.yml
+java -jar rpt-client-2.7.0.jar -c client.yml
 ```
 
 **Go 客户端：**
 
 ```bash
-./rpt-client-go -config client.yml
+./rpt-client-go -c client.yml
 ```
-

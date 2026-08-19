@@ -10,13 +10,13 @@
 
 ```bash
 # 服务端
-java -jar rpt-server-2.6.1.jar -c server.yml
+java -jar rpt-server-2.7.0.jar -c server.yml
 
 # Java 客户端
-java -jar rpt-client-2.6.1.jar -c client.yml
+java -jar rpt-client-2.7.0.jar -c client.yml
 
 # Go 客户端
-./rpt-client-go -config client.yml
+./rpt-client-go -c client.yml
 ```
 
 ## 方式二：生产环境部署（Java）
@@ -29,15 +29,13 @@ java -jar rpt-client-2.6.1.jar -c client.yml
 
 ```
 /opt/rpt-server/
-├── rpt-server-2.6.1.jar
+├── rpt-server-2.7.0.jar
 ├── conf/
 │   ├── server.yml
 │   ├── ca.crt
 │   ├── server.crt
 │   ├── pkcs8_server.key
-│   ├── domain.crt          # HTTPS 域名证书（可选）
-│   ├── pkcs8_domain.key    # HTTPS 域名私钥（可选）
-│   └── Country.mmdb        # GeoIP 数据库（可选）
+│   └── Country.mmdb        # GeoIP 数据库（可选，ipFilterCountry 生效时需要）
 └── logs/
 ```
 
@@ -45,7 +43,7 @@ java -jar rpt-client-2.6.1.jar -c client.yml
 
 ```
 /opt/rpt-client/
-├── rpt-client-2.6.1.jar
+├── rpt-client-2.7.0.jar
 ├── conf/
 │   ├── client.yml
 │   ├── ca.crt
@@ -105,7 +103,6 @@ docker build -f Dockerfile -t rpt-server .
 # 2. 准备配置文件目录
 mkdir -p /opt/rpt/conf
 # 将 server.yml、ca.crt、server.crt、pkcs8_server.key 放入 /opt/rpt/conf/
-# 如需 HTTPS: 放入 domain.crt、pkcs8_domain.key
 # 如需 IP 过滤: 放入 Country.mmdb
 
 # 3. 启动容器 (host 网络模式，直接暴露所有端口)
@@ -119,9 +116,8 @@ docker run -d \
 # 或者指定端口映射
 docker run -d \
   -p 6167:6167 \
-  -p 80:80 \
-  -p 443:443 \
-  -p 8000:8000 \
+  -p 6234:6234 \
+  -p 7476:7476 \
   -p 4000-9999:4000-9999 \
   -v /opt/rpt/conf:/home/rpt/conf \
   --restart=always \
@@ -176,13 +172,13 @@ docker run -d \
 
 ```bash
 # rpt-server
-docker run -d --network host -v /opt/rpt/conf:/home/rpt/conf --restart=always --name rpt-server promptness/rpt-server:2.6.1
+docker run -d --network host -v /opt/rpt/conf:/home/rpt/conf --restart=always --name rpt-server promptness/rpt-server:2.7.0
 
 # rpt-client (Java)
-docker run -d --network host -v /opt/rpt/conf:/home/rpt/conf --restart=always --name rpt-client promptness/rpt-client:2.6.1
+docker run -d --network host -v /opt/rpt/conf:/home/rpt/conf --restart=always --name rpt-client promptness/rpt-client:2.7.0
 
 # rpt-client-go
-docker run -d --network host -v /opt/rpt/conf:/home/rpt/conf --restart=always --name rpt-client-go promptness/rpt-client-go:2.6.1
+docker run -d --network host -v /opt/rpt/conf:/home/rpt/conf --restart=always --name rpt-client-go promptness/rpt-client-go:2.7.0
 ```
 
 Docker Hub 镜像地址：
@@ -204,7 +200,7 @@ After=network.target
 [Service]
 Type=simple
 WorkingDirectory=/opt/rpt
-ExecStart=/opt/rpt/rpt-client-go -config client.yml
+ExecStart=/opt/rpt/rpt-client-go -c client.yml
 Restart=always
 RestartSec=5
 
@@ -224,7 +220,7 @@ After=network.target
 [Service]
 Type=simple
 WorkingDirectory=/opt/rpt-client
-ExecStart=/usr/bin/java -server -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Dnetworkaddress.cache.ttl=600 -Djava.security.egd=file:/dev/./urandom -Djava.awt.headless=true -Duser.timezone=Asia/Shanghai -Dclient.encoding.override=UTF-8 -Dfile.encoding=UTF-8 -Xbootclasspath/a:./conf -jar rpt-client-2.6.1.jar
+ExecStart=/usr/bin/java -server -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Dnetworkaddress.cache.ttl=600 -Djava.security.egd=file:/dev/./urandom -Djava.awt.headless=true -Duser.timezone=Asia/Shanghai -Dclient.encoding.override=UTF-8 -Dfile.encoding=UTF-8 -Xbootclasspath/a:./conf -jar rpt-client-2.7.0.jar
 Restart=always
 RestartSec=5
 
@@ -244,7 +240,7 @@ After=network.target
 [Service]
 Type=simple
 WorkingDirectory=/opt/rpt-server
-ExecStart=/usr/bin/java -server -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Dnetworkaddress.cache.ttl=600 -Djava.security.egd=file:/dev/./urandom -Djava.awt.headless=true -Duser.timezone=Asia/Shanghai -Dclient.encoding.override=UTF-8 -Dfile.encoding=UTF-8 -Xbootclasspath/a:./conf -jar rpt-server-2.6.1.jar
+ExecStart=/usr/bin/java -server -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Dnetworkaddress.cache.ttl=600 -Djava.security.egd=file:/dev/./urandom -Djava.awt.headless=true -Duser.timezone=Asia/Shanghai -Dclient.encoding.override=UTF-8 -Dfile.encoding=UTF-8 -Xbootclasspath/a:./conf -jar rpt-server-2.7.0.jar
 Restart=always
 RestartSec=5
 
@@ -311,10 +307,9 @@ rpt-client.exe uninstall  # 卸载
 | 端口 | 协议 | 用途 | 必须 |
 |------|------|------|------|
 | 6167 | TCP | 客户端通讯 | ✅ |
-| 80 | TCP | HTTP 代理 | 可选 |
-| 443 | TCP | HTTPS 代理 | 可选 |
-| 8000 | TCP | Dashboard | 可选 |
-| 4000-8000 | TCP/UDP | 暴露端口范围 | 按需 |
+| 6234 | TCP | HTTP 代理 | 可选（按 `httpPort` 配置） |
+| 7476 | TCP | Dashboard | 可选（按 `dashboardPort` 配置） |
+| 4000-9999 | TCP/UDP | 暴露端口范围 | 按需 |
 
 ### Linux 防火墙
 
@@ -334,4 +329,3 @@ firewall-cmd --reload
 ### 云服务器安全组
 
 在云控制台的安全组中添加入站规则，开放对应端口。
-

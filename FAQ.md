@@ -17,8 +17,8 @@
 1. **防火墙**：服务端需开放 `remotePort` 对应端口
 2. **端口范围**：`remotePort` 需在 token 配置的 `minPort`~`maxPort` 范围内
 3. **本地服务**：确认内网目标服务正常运行
-4. **IP 过滤**：如果启用了 `ipFilter`，确认访问者 IP 所在国家匹配
-5. **端口冲突**：`remotePort` 不能与 `serverPort`、`httpPort`、`httpsPort` 重复
+4. **IP 过滤**：如果配置了 `ipFilterCountry`，确认访问者 IP 所在国家在白名单内
+5. **端口冲突**：`remotePort` 不能与 `serverPort`、`httpPort`、`dashboardPort` 重复
 
 ### Q: 客户端频繁断线重连？
 
@@ -31,9 +31,9 @@
 ### Q: HTTP 代理如何配置域名？
 
 1. 将域名 DNS A 记录解析到服务端公网 IP
-2. 服务端开启 `httpPort`（如 80）或 `httpsPort`（如 443）
+2. 服务端开启 `httpPort`（如 6234）
 3. 客户端配置 `proxyType: HTTP` + `domain: your.domain.com`
-4. 通过 `http://your.domain.com` 访问
+4. 通过 `http://your.domain.com:httpPort` 访问
 
 ### Q: 支持通配符域名吗？
 
@@ -45,7 +45,24 @@
 
 ### Q: 支持 HTTP/2 吗？
 
-支持。HTTPS 模式下通过 ALPN 协商 HTTP/2。
+支持。HTTP 代理在首个请求后退化为原始 TCP 透传，支持协议升级。
+
+## SOCKS5 代理
+
+### Q: SOCKS5 代理如何配置？
+
+```yaml
+- proxyType: SOCKS5
+  remotePort: 5080        # 服务端暴露的 SOCKS5 监听端口
+  token: admin:admin      # 可选：账密认证
+  description: socks5
+```
+
+将浏览器或客户端的 SOCKS5 代理指向 `公网IP:5080`，目标地址由 SOCKS5 客户端按连接动态指定，无需在 `client.yml` 预配置 `localIp` / `localPort`。
+
+### Q: SOCKS5 不配置 token 会怎样？
+
+不配置 `token` 则为开放代理，任何人都可使用该 SOCKS5 端口代理任意 TCP 目标。生产环境建议配置账密认证。
 
 ## 证书问题
 
@@ -55,14 +72,6 @@
 2. **CA 不匹配**：Server 和 Client 必须由同一 CA 签发
 3. **格式错误**：私钥必须是 PKCS#8 格式（`openssl pkcs8 -topk8 ...`）
 4. **文件路径**：检查 yml 中的证书路径是否正确
-
-### Q: 如何使用 HTTPS？
-
-1. 申请域名 SSL 证书（如 Let's Encrypt）
-2. 将证书私钥转换为 PKCS#8 格式
-3. 配置 `httpsPort`、`domainCert`、`domainKey`
-
-详见 [SSL 证书](SSL-Certificates)。
 
 ## 性能问题
 
@@ -82,13 +91,9 @@
 
 ## 桌面客户端
 
-### Q: JavaFX 桌面客户端界面变黑？
+### Q: 支持哪些平台？
 
-JavaFX 硬件渲染在屏幕分辨率变化时可能出现问题，添加 JVM 参数启用软件渲染：
-
-```bash
--Dprism.order=sw
-```
+RPT 桌面客户端基于 [Wails](https://wails.io/)（Go + Web 前端）实现，支持 Windows、macOS、Linux。详见 [桌面客户端](Desktop-Client)。
 
 ## IP 地域过滤
 
@@ -100,7 +105,7 @@ JavaFX 硬件渲染在屏幕分辨率变化时可能出现问题，添加 JVM �
 - [Loyalsoldier/geoip](https://github.com/Loyalsoldier/geoip/releases)
 - [Dreamacro/maxmind-geoip](https://github.com/Dreamacro/maxmind-geoip/releases)
 
-### Q: ipFilter 启用后某些合法 IP 被拒绝？
+### Q: ipFilterCountry 配置后某些合法 IP 被拒绝？
 
 GeoIP 数据库可能不够准确。可以通过查询 IP 归属确认：
 
@@ -108,7 +113,7 @@ GeoIP 数据库可能不够准确。可以通过查询 IP 归属确认：
 curl https://ipinfo.io/1.2.3.4
 ```
 
-如果确认 IP 合法但被过滤，建议更新 `Country.mmdb` 到最新版本。
+如果确认 IP 合法但被过滤，建议更新 `Country.mmdb` 到最新版本。`ipFilterCountry` 为逗号分隔的国家 ISO 码（如 `CN,HK`），留空则关闭过滤。
 
 ## Docker
 
@@ -121,7 +126,7 @@ docker run -d \
   -v /opt/rpt/conf:/home/rpt/conf \
   --restart=always \
   --name rpt-client \
-  promptness/rpt-client:2.6.1
+  promptness/rpt-client:2.7.0
 ```
 
 将 `client.yml`、`ca.crt`、`client.crt`、`pkcs8_client.key` 放入 `/opt/rpt/conf/`。
@@ -137,4 +142,3 @@ config:
     localPort: 3389
     remotePort: 4389
 ```
-

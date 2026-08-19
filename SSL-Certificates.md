@@ -37,7 +37,7 @@ openssl req -new -x509 -keyout ca.key -out ca.crt -days 36500
 
 ```bash
 # 生成私钥
-openssl genrsa -des3 -out server.key 2048
+openssl genrsa -des3 -out server.key 1024
 
 # 生成 CSR
 openssl req -new -key server.key -out server.csr
@@ -53,7 +53,7 @@ openssl pkcs8 -topk8 -in server.key -out pkcs8_server.key -nocrypt
 
 ```bash
 # 生成私钥
-openssl genrsa -des3 -out client.key 2048
+openssl genrsa -des3 -out client.key 1024
 
 # 生成 CSR
 openssl req -new -key client.key -out client.csr
@@ -103,27 +103,6 @@ clientCertPath: conf/client.crt
 clientKeyPath: conf/pkcs8_client.key
 ```
 
-## HTTPS 域名证书
-
-如果开启了 `httpsPort`，还需要配置域名 SSL 证书：
-
-```yaml
-httpsPort: 443
-domainCert: domain.crt
-domainKey: pkcs8_domain.key
-```
-
-域名证书可以从以下途径获取：
-- [Let's Encrypt](https://letsencrypt.org/)（免费）
-- 云厂商 SSL 证书服务
-- 自签证书
-
-获取后转换为 PKCS#8 格式：
-
-```bash
-openssl pkcs8 -topk8 -in domain.key -out pkcs8_domain.key -nocrypt
-```
-
 ## 认证流程
 
 ```
@@ -164,4 +143,3 @@ openssl x509 -in server.crt -noout -dates
 ### 生成多套客户端证书
 
 如果需要每个客户端使用独立证书（更安全），重复第 4 步即可，使用不同文件名。
-

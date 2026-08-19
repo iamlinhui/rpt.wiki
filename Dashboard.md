@@ -9,14 +9,24 @@
 在 `server.yml` 中配置：
 
 ```yaml
-dashboardPort: 8000
+dashboardPort: 7476
 dashboardUser: admin
 dashboardPassword: admin
 ```
 
-启动服务端后访问 `http://服务器IP:8000`，输入账号密码即可。
+启动服务端后访问 `http://服务器IP:7476`，在登录页输入账号密码即可进入。设置 `dashboardPort: 0` 关闭 Dashboard。
 
-设置 `dashboardPort: 0` 关闭 Dashboard。
+> 若 `dashboardUser` 留空，则跳过鉴权直接放行（仅建议内网调试使用）。
+
+## 鉴权机制
+
+Dashboard 采用 **表单登录 + 签名 Cookie** 鉴权（非 HTTP Basic）：
+
+- 浏览器访问任意页面未登录时，服务端返回登录页（`static/login.html`）
+- 提交账号密码（表单字段 `user` / `pass`，标记字段 `RPT_LOGIN`）后，服务端校验通过即下发 `RPT_SESS` 会话 Cookie
+- Cookie 值格式 `exp.nonce.sig`，其中 `sig = HMAC-SHA256(账号:密码, exp.nonce)`，常量时间比较，有效期 7 天
+- Cookie 属性：`HttpOnly`、`SameSite=Lax`、`Path=/`
+- 后续请求携带有效 `RPT_SESS` Cookie 即视为已登录
 
 ## 功能概览
 
@@ -27,7 +37,7 @@ dashboardPassword: admin
 | 运行时间 | 服务端已运行时长 |
 | 在线客户端 | 当前已连接的客户端数量 |
 | 历史连接数 | 累计客户端连接次数 |
-| 服务端口 | serverPort / httpPort / httpsPort |
+| 服务端口 | serverPort / httpPort / dashboardPort |
 
 ### 客户端列表
 
@@ -49,7 +59,7 @@ dashboardPassword: admin
 | 域名 | 已绑定的域名 |
 | ClientKey | 绑定此域名的客户端 |
 | 状态 | 在线 / 离线 |
-| Token | 是否配置了 Basic Auth |
+| Token | 是否配置了认证 |
 
 ## 流量统计说明
 
@@ -72,7 +82,14 @@ dashboardPassword: admin
 
 ## REST API
 
-所有 API 需要 Basic Auth 认证（与 Dashboard 登录凭据一致）。
+所有 API 需携带有效登录 Cookie（与 Dashboard 登录一致）；未登录将返回登录页。
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/status` | 服务状态 |
+| GET | `/api/clients` | 在线客户端列表 |
+| DELETE | `/api/clients/{channelId}` | 踢出指定客户端 |
+| GET | `/api/domains` | HTTP 域名绑定列表 |
 
 ### GET /api/status
 
@@ -83,9 +100,8 @@ dashboardPassword: admin
   "totalConnections": 42,
   "onlineClients": 3,
   "serverPort": 6167,
-  "httpPort": 80,
-  "httpsPort": 443,
-  "dashboardPort": 8000
+  "httpPort": 6234,
+  "dashboardPort": 7476
 }
 ```
 
@@ -138,17 +154,18 @@ dashboardPassword: admin
 
 ## 自动化监控
 
-结合 REST API，可以实现自动化监控：
+REST API 使用 Cookie 鉴权，自动化脚本需先登录换取 Cookie，再携带该 Cookie 请求：
 
 ```bash
-# 检查服务状态
-curl -u admin:admin http://localhost:8000/api/status
+# 1. 登录，保存 Cookie 到 jar 文件
+curl -c cookies.txt -X POST \
+  -d 'RPT_LOGIN=1&user=admin&pass=admin' \
+  http://localhost:7476/
 
-# 获取在线客户端
-curl -u admin:admin http://localhost:8000/api/clients
-
-# 踢出客户端
-curl -u admin:admin -X DELETE http://localhost:8000/api/clients/{channelId}
+# 2. 携带 Cookie 调用 API
+curl -b cookies.txt http://localhost:7476/api/status
+curl -b cookies.txt http://localhost:7476/api/clients
+curl -b cookies.txt -X DELETE http://localhost:7476/api/clients/{channelId}
 ```
 
 ## 安全建议
@@ -159,4 +176,3 @@ curl -u admin:admin -X DELETE http://localhost:8000/api/clients/{channelId}
 | 限制访问 IP | 使用防火墙限制 Dashboard 端口仅内网可访问 |
 | 使用反向代理 | 通过 Nginx/Caddy 加上 HTTPS 再暴露 |
 | 关闭不用的功能 | 不需要时设置 `dashboardPort: 0` |
-

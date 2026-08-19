@@ -1,6 +1,8 @@
 # 桌面客户端
 
-基于 Wails 的图形界面客户端，无需手动编辑配置文件。
+基于 [Wails](https://wails.io/) (Go + Web 前端) 的图形界面客户端，无需手动编辑配置文件。
+
+> 项目中只有这一个桌面客户端（基于 Wails v2）；不存在 JavaFX 版本的桌面客户端。源码位于 `rpt-desktop-go/`，产品版本 2.7.0。
 
 ---
 
@@ -8,12 +10,8 @@
 
 | 界面 | 截图 |
 |------|------|
-| 主界面 | ![main](https://raw.githubusercontent.com/iamlinhui/rpt/master/doc/desktop/go/main.png) |
-| 系统配置 | ![config](https://raw.githubusercontent.com/iamlinhui/rpt/master/doc/desktop/go/config.png) |
-| TCP 映射 | ![tcp](https://raw.githubusercontent.com/iamlinhui/rpt/master/doc/desktop/go/tcp.png) |
-| HTTP 映射 | ![http](https://raw.githubusercontent.com/iamlinhui/rpt/master/doc/desktop/go/http.png) |
-| 删除映射 | ![delete](https://raw.githubusercontent.com/iamlinhui/rpt/master/doc/desktop/go/delete.png) |
-| 控制台 | ![start](https://raw.githubusercontent.com/iamlinhui/rpt/master/doc/desktop/go/start.png) |
+| 主界面 | ![main](https://raw.githubusercontent.com/iamlinhui/rpt/master/doc/desktop/start.png) |
+| 系统配置 | ![config](https://raw.githubusercontent.com/iamlinhui/rpt/master/doc/desktop/config.png) |
 
 ## 编译
 
@@ -42,7 +40,7 @@ wails dev
 ## 功能
 
 - 可视化配置服务端连接信息
-- 可视化添加 / 删除 TCP、UDP、HTTP 映射
+- 可视化添加 / 删除 TCP、UDP、HTTP、SOCKS5 映射
 - 实时控制台日志输出
 - 系统托盘运行
 - 配置持久化
@@ -54,4 +52,3 @@ wails dev
 | Windows | ✅ |
 | macOS | ✅ |
 | Linux | ✅ |
-

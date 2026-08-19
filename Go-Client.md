@@ -11,7 +11,7 @@
 - TLS 双向认证
 - 连接池预热 + 复用
 - 心跳保活 + 自动重连
-- TCP / UDP / HTTP 代理
+- TCP / UDP / HTTP / SOCKS5 代理
 
 ## 配置
 
@@ -21,9 +21,10 @@
 
 | 参数 | 默认值 | 说明 |
 |------|--------|------|
-| `-config` | `client.yml` | 配置文件路径 |
+| `-config` | `conf/client.yml` 或 `client.yml` | 配置文件路径 |
+| `-c` | 同上 | `-config` 的简写 |
 
-证书路径在 `client.yml` 中配置（`clientCaPath`、`clientCertPath`、`clientKeyPath`），不配置则使用默认值。
+> 默认查找 `conf/client.yml`，不存在时回退到 `client.yml`。证书路径在 `client.yml` 中配置（`clientCaPath`、`clientCertPath`、`clientKeyPath`），不配置则使用默认值。
 
 ## 编译
 
@@ -54,7 +55,7 @@ GOOS=darwin GOARCH=arm64 go build -o rpt-client-go
 ## 运行
 
 ```bash
-./rpt-client-go -config client.yml
+./rpt-client-go -c client.yml
 ```
 
 ## 注册为系统服务
@@ -87,8 +88,8 @@ rpt-client-go/
 |------|----------|------------|
 | 运行环境 | 无需（独立二进制） | JDK/JRE 8+ |
 | 内存占用 | ~10MB | ~100MB |
-| 连接池 | 预热 3 连接，最大 128 | 按需创建 |
+| 连接池 | 预热 3 连接，最大 16 | 按需创建 |
 | 序列化 | JSON | Protostuff |
-| 心跳 | 应用层 keepalive（30s） | Netty IdleHandler |
+| ProxyType | 字符串字面量比较 (TCP/HTTP/UDP/SOCKS5) | 枚举 (TCP/HTTP/UDP/SOCKS5) |
+| 心跳 | 应用层 keepalive（15s 检查 / 30s 写空闲 / 90s 读超时） | Netty IdleCheckHandler(60s 读 / 30s 写) |
 | 帧长度限制 | 16MB | 16MB |
-

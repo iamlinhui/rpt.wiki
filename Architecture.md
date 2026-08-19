@@ -9,11 +9,10 @@ RPT 的协议设计、网络模型和核心技术细节。
 ```mermaid
 graph TB
     subgraph "公网服务器 rpt-server"
-        SA["ServerApplication<br/>:6167 mTLS"]
-        HA["HttpApplication<br/>:80 HTTP"]
-        HSA["HttpsApplication<br/>:443 HTTPS"]
-        DA["DashboardApp<br/>:8000 Web"]
-        RE["RegisterExecutor<br/>TCP/UDP 动态端口"]
+        SA["ServerApplication<br/>:serverPort mTLS"]
+        HA["HttpApplication<br/>:httpPort HTTP"]
+        DA["DashboardApplication<br/>:dashboardPort Web"]
+        RE["RegisterExecutor<br/>TCP/UDP/SOCKS5 动态端口"]
         SCC["ServerChannelCache<br/>连接/域名状态"]
         TSC["TrafficStatsCache<br/>流量/流速统计"]
 
@@ -21,7 +20,6 @@ graph TB
         SA --- SCC
         SA --- TSC
         HA --- SCC
-        HSA --- SCC
         DA --- SCC
         DA --- TSC
     end
@@ -45,6 +43,12 @@ graph TB
     TUN <--> CC
     TUN <--> PP
 ```
+
+服务端由三个独立的 Netty 应用组成，均由 `ServerApplication.main` 启动：
+
+- `ServerApplication` — 控制平面，监听 `serverPort`，与客户端建立 mTLS 隧道
+- `HttpApplication` — 明文 HTTP 反向代理，监听 `httpPort`（为 0 不启动），按 Host 域名路由
+- `DashboardApplication` — Web 管理面板，监听 `dashboardPort`（为 0 不启动）
 
 ## 连接模型
 
@@ -108,12 +112,12 @@ graph LR
 graph TB
     REQ["外部请求"] --> L1
 
-    subgraph "5 层安全防护"
-        L1["🔒 传输层<br/>强制 mTLS (OpenSSL)"]
+    subgraph "多层安全防护"
+        L1["🔒 传输层<br/>强制 mTLS"]
         L2["🔑 身份层<br/>clientKey UUID 授权"]
         L3["🌍 网络层<br/>IP 地域过滤 (GeoIP)"]
         L4["🚪 端口层<br/>minPort ~ maxPort 范围授权"]
-        L5["🔐 应用层<br/>HTTP Basic Auth"]
+        L5["🔐 应用层<br/>HTTP / SOCKS5 账密认证"]
         L6["📏 帧层<br/>16MB 上限"]
 
         L1 --> L2 --> L3 --> L4 --> L5 --> L6
@@ -124,11 +128,11 @@ graph TB
 
 | 层级 | 机制 | 说明 |
 |------|------|------|
-| 传输层 | **强制 mTLS** | OpenSSL Provider，双向证书验证 |
+| 传输层 | **强制 mTLS** | 双向证书验证，控制通道全程加密 |
 | 身份层 | **clientKey** | UUID 密钥授权 |
-| 网络层 | **IP 地域过滤** | MaxMind GeoIP，国家级 IP 过滤 |
+| 网络层 | **IP 地域过滤** | MaxMind GeoIP，国家级 IP 过滤（`ipFilterCountry`） |
 | 端口层 | **范围授权** | 每个 clientKey 限制 minPort~maxPort |
-| 应用层 | **HTTP Basic Auth** | 域名级 HTTP 认证 |
+| 应用层 | **HTTP / SOCKS5 认证** | HTTP 代理可选 Basic Auth（`token: user:pass`）；SOCKS5 代理可选账密认证 |
 | 帧层 | **16MB 上限** | 防止恶意超大帧导致 OOM |
 
 ## 零拷贝传输
@@ -233,12 +237,49 @@ sequenceDiagram
     S->>C: TYPE_DATA (HTTP 请求)
     C->>L: 转发
 
-    Note over S,L: 之后退化为原始 TCP 透传<br/>支持 WebSocket / HTTP2
+    Note over S,L: 之后退化为原始 TCP 透传<br/>支持 WebSocket / HTTP2 升级
 
     L->>C: HTTP 响应
     C->>S: TYPE_DATA
     S->>U: HTTP 响应
 ```
+
+## SOCKS5 代理流程
+
+```mermaid
+sequenceDiagram
+    participant U as 🌐 SOCKS5 客户端
+    participant S as 🖥️ rpt-server
+    participant C as 💻 rpt-client
+    participant L as 🏠 目标服务
+
+    U->>S: TCP 连接 (remotePort, SOCKS5)
+    S->>S: Socks5Handler 握手<br/>可选账密认证 (token: user:pass)
+    U->>S: SOCKS5 请求 (目标 IP:Port)
+    S->>S: 暂存目标地址, autoRead=false
+    S->>C: TYPE_CONNECTED (channelId + 目标地址)
+
+    C->>L: 连接目标 IP:Port (动态指定)
+    C->>S: TYPE_CONNECTED (回复)
+
+    S->>S: 绑定 proxyChannel ↔ externalChannel<br/>autoRead=true
+
+    loop 数据双向转发
+        U->>S: 数据
+        S->>C: TYPE_DATA
+        C->>L: 转发
+        L->>C: 响应
+        C->>S: TYPE_DATA
+        S->>U: 响应
+    end
+
+    U->>S: 断开
+    S->>C: TYPE_DISCONNECTED
+    C->>L: 关闭
+    C->>C: proxyConn 归还连接池
+```
+
+> SOCKS5 与 TCP 的核心区别：目标 `IP:Port` 不在 `client.yml` 预配置，而是由 SOCKS5 客户端在每个连接的握手阶段动态指定，再经 SSL 隧道交由内网客户端代为连接。
 
 ## UDP 代理流程
 
@@ -281,21 +322,21 @@ sequenceDiagram
     participant C as rpt-client
     participant S as rpt-server
 
-    loop 每 30 秒
+    loop 周期性
         C->>S: TYPE_KEEPALIVE
-        Note over S: 重置 60s 读超时计时器
+        Note over S: 重置读超时计时器
     end
 
-    Note over S: 60s 未收到任何数据
+    Note over S: 读空闲超时未收到任何数据
     S->>S: 判定客户端已断开
     S->>S: 关闭连接, 释放资源
 ```
 
 | 端 | 机制 | 间隔 |
 |----|------|------|
-| 服务端 | Netty `IdleStateHandler`：60s 读空闲 / 30s 写空闲 | 30s 写 / 60s 读 |
-| Java 客户端 | 同上 | 同上 |
-| Go 客户端 | 应用层 keepalive goroutine：15s 检查，30s 写空闲发送 | 30s 写 / 90s 读 |
+| 服务端 | Netty `IdleCheckHandler`：60s 读空闲 / 40s 写空闲 | 40s 写 / 60s 读 |
+| Java 客户端 | `IdleCheckHandler(60, 30, 0)` | 30s 写 / 60s 读 |
+| Go 客户端 | 应用层 keepalive goroutine：15s 检查，30s 写空闲发送心跳，90s 读超时判定断开 | 30s 写 / 90s 读 |
 
 ## 连接池（Go 客户端）
 
@@ -318,8 +359,8 @@ graph LR
     C1 -.->|"keepalive goroutine<br/>30s 心跳"| C1
 ```
 
-- `Init()` 时预热 3 条 TLS 连接
+- `Init()` 时预热 3 条 TLS 连接（`corePoolSize`）
 - `Get()` 优先从池中取，池空时同步新建
 - `Put()` 归还连接到池，池满则关闭
 - 每条连接内置 keepalive goroutine
-- 最大连接数 128
+- 最大连接数 16（`maxPoolSize`）
