@@ -51,7 +51,7 @@ config:
     localIp: 127.0.0.1
     localPort: 8080
     domain: localhost
-    token: admin:admin           # 可选：Basic Auth 认证 (user:pass)
+    token: admin:admin           # 可选：登录凭据 (user:pass)，Cookie 会话验证
     description: tomcat
 
   # SOCKS5 代理：动态目标代理
@@ -136,7 +136,7 @@ config:
   localIp: 127.0.0.1
   localPort: 8080      # 内网 Web 服务端口
   domain: test.domain.com
-  token: admin:admin   # 可选：Basic Auth 认证
+  token: admin:admin   # 可选：登录凭据 (user:pass)
   description: tomcat
 ```
 
@@ -149,7 +149,9 @@ config:
 **特性：**
 - 支持 WebSocket（首个 HTTP 请求后自动协议升级）
 - 支持 HTTP/2
-- 支持 Basic Auth 认证（`token: 用户名:密码`）
+- 支持 Cookie 会话验证（`token: 用户名:密码` 作为登录凭据，登录后下发 `RPT_SESS` 签名 Cookie，详见下文）
+
+> **HTTP 认证方式**：配置了 `token` 的域名，未认证访问会返回登录页（`static/login.html`）；提交表单（`user`/`pass` + 标记字段 `RPT_LOGIN`）校验通过后，服务端 302 跳转并下发 `RPT_SESS` Cookie（值格式 `exp.nonce.sig`，`sig = HMAC-SHA256(token, exp.nonce)`，有效期 7 天，`HttpOnly`/`SameSite=Lax`）。每个域名的 `token` 既是登录凭据，也是该域名的 HMAC 签名密钥——不同域名凭据互不通用。未配置 `token` 的域名直接放行。该机制与 [Dashboard](Dashboard#鉴权机制) 共用同一套 `AuthGuard`。
 
 ### SOCKS5 代理
 
@@ -175,7 +177,7 @@ config:
 |------|------|------|------|----------|
 | **TCP** | 需要 `remotePort` | 不需要 | 无 | RDP、SSH、数据库 |
 | **UDP** | 需要 `remotePort` | 不需要 | 无 | DNS、游戏、VoIP |
-| **HTTP** | 复用服务端 `httpPort` | 需要 `domain` | 可选 Basic Auth | Web 应用、API |
+| **HTTP** | 复用服务端 `httpPort` | 需要 `domain` | 可选 Cookie 会话验证 | Web 应用、API |
 | **SOCKS5** | 需要 `remotePort` | 不需要 | 可选账密认证 | 任意 TCP 目标的动态代理 |
 
 ## 常见配置模板

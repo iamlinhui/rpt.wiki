@@ -132,7 +132,7 @@ graph TB
 | 身份层 | **clientKey** | UUID 密钥授权 |
 | 网络层 | **IP 地域过滤** | MaxMind GeoIP，国家级 IP 过滤（`ipFilterCountry`） |
 | 端口层 | **范围授权** | 每个 clientKey 限制 minPort~maxPort |
-| 应用层 | **HTTP / SOCKS5 认证** | HTTP 代理可选 Basic Auth（`token: user:pass`）；SOCKS5 代理可选账密认证 |
+| 应用层 | **HTTP / SOCKS5 认证** | HTTP 代理可选 Cookie 会话验证（`token: user:pass`，复用 Dashboard 的 `AuthGuard`）；SOCKS5 代理可选账密认证 |
 | 帧层 | **16MB 上限** | 防止恶意超大帧导致 OOM |
 
 ## 零拷贝传输
@@ -225,7 +225,7 @@ sequenceDiagram
     U->>S: HTTP 请求 (Host: test.domain.com)
     S->>S: HttpServerCodec 解析
     S->>S: 域名路由查找
-    S->>S: Basic Auth 验证 (可选)
+    S->>S: Cookie 会话验证 (可选, token: user:pass)
     S->>S: 暂存请求, autoRead=false
     S->>C: TYPE_CONNECTED
 
