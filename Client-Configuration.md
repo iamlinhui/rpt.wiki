@@ -23,6 +23,12 @@ clientKeyPath: pkcs8_client.key
 # 授权密钥
 clientKey: b0cc39c7-1b78-4ff6-9486-020399f569e9
 
+# 多路复用配置（可选，以下为默认值）
+tunnelCount: 4           # 共享数据隧道数量，默认 4
+highWater: 262144         # 高水位（字节），默认 256KB
+lowWater: 65536           # 低水位（字节），默认 64KB
+capacity: 4194304         # 硬上限（字节），默认 4MB
+
 # 端口映射配置
 config:
   # TCP 代理：远程桌面
@@ -70,6 +76,17 @@ config:
 | `serverIp` | String | 服务端公网 IP 或域名 |
 | `serverPort` | int | 服务端通讯端口（与 server.yml 的 `serverPort` 一致） |
 | `clientKey` | String | 客户端授权密钥（与 server.yml 的 `token[].clientKey` 对应） |
+
+### 多路复用与背压（可选）
+
+| 参数 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `tunnelCount` | int | `4` | 共享数据隧道数量 |
+| `highWater` | long | `262144` (256KB) | 单通道积压达此值时向服务端发 TYPE_PAUSE |
+| `lowWater` | long | `65536` (64KB) | 单通道积压排空到此值时发 TYPE_RESUME |
+| `capacity` | long | `4194304` (4MB) | 单通道积压硬上限，触及即关闭该通道 |
+
+> 以上参数均为可选，不配置时使用默认值。详见 [MUX 技术方案](https://github.com/iamlinhui/rpt/blob/tunnel_new/doc/MUX.md)。
 
 ### SSL 证书
 
@@ -268,7 +285,7 @@ config:
 **Java 客户端：**
 
 ```bash
-java -jar rpt-client-2.7.0.jar -c client.yml
+java -jar rpt-client-2.8.0.jar -c client.yml
 ```
 
 **Go 客户端：**

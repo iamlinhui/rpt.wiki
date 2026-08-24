@@ -10,10 +10,10 @@
 
 ```bash
 # 服务端
-java -jar rpt-server-2.7.0.jar -c server.yml
+java -jar rpt-server-2.8.0.jar -c server.yml
 
 # Java 客户端
-java -jar rpt-client-2.7.0.jar -c client.yml
+java -jar rpt-client-2.8.0.jar -c client.yml
 
 # Go 客户端
 ./rpt-client-go -c client.yml
@@ -29,7 +29,7 @@ java -jar rpt-client-2.7.0.jar -c client.yml
 
 ```
 /opt/rpt-server/
-├── rpt-server-2.7.0.jar
+├── rpt-server-2.8.0.jar
 ├── conf/
 │   ├── server.yml
 │   ├── ca.crt
@@ -43,7 +43,7 @@ java -jar rpt-client-2.7.0.jar -c client.yml
 
 ```
 /opt/rpt-client/
-├── rpt-client-2.7.0.jar
+├── rpt-client-2.8.0.jar
 ├── conf/
 │   ├── client.yml
 │   ├── ca.crt
@@ -172,13 +172,13 @@ docker run -d \
 
 ```bash
 # rpt-server
-docker run -d --network host -v /opt/rpt/conf:/home/rpt/conf --restart=always --name rpt-server promptness/rpt-server:2.7.0
+docker run -d --network host -v /opt/rpt/conf:/home/rpt/conf --restart=always --name rpt-server promptness/rpt-server:2.8.0
 
 # rpt-client (Java)
-docker run -d --network host -v /opt/rpt/conf:/home/rpt/conf --restart=always --name rpt-client promptness/rpt-client:2.7.0
+docker run -d --network host -v /opt/rpt/conf:/home/rpt/conf --restart=always --name rpt-client promptness/rpt-client:2.8.0
 
 # rpt-client-go
-docker run -d --network host -v /opt/rpt/conf:/home/rpt/conf --restart=always --name rpt-client-go promptness/rpt-client-go:2.7.0
+docker run -d --network host -v /opt/rpt/conf:/home/rpt/conf --restart=always --name rpt-client-go promptness/rpt-client-go:2.8.0
 ```
 
 Docker Hub 镜像地址：
@@ -220,7 +220,7 @@ After=network.target
 [Service]
 Type=simple
 WorkingDirectory=/opt/rpt-client
-ExecStart=/usr/bin/java -server -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Dnetworkaddress.cache.ttl=600 -Djava.security.egd=file:/dev/./urandom -Djava.awt.headless=true -Duser.timezone=Asia/Shanghai -Dclient.encoding.override=UTF-8 -Dfile.encoding=UTF-8 -Xbootclasspath/a:./conf -jar rpt-client-2.7.0.jar
+ExecStart=/usr/bin/java -server -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Dnetworkaddress.cache.ttl=600 -Djava.security.egd=file:/dev/./urandom -Djava.awt.headless=true -Duser.timezone=Asia/Shanghai -Dclient.encoding.override=UTF-8 -Dfile.encoding=UTF-8 -Xbootclasspath/a:./conf -jar rpt-client-2.8.0.jar
 Restart=always
 RestartSec=5
 
@@ -240,7 +240,7 @@ After=network.target
 [Service]
 Type=simple
 WorkingDirectory=/opt/rpt-server
-ExecStart=/usr/bin/java -server -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Dnetworkaddress.cache.ttl=600 -Djava.security.egd=file:/dev/./urandom -Djava.awt.headless=true -Duser.timezone=Asia/Shanghai -Dclient.encoding.override=UTF-8 -Dfile.encoding=UTF-8 -Xbootclasspath/a:./conf -jar rpt-server-2.7.0.jar
+ExecStart=/usr/bin/java -server -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Dnetworkaddress.cache.ttl=600 -Djava.security.egd=file:/dev/./urandom -Djava.awt.headless=true -Duser.timezone=Asia/Shanghai -Dclient.encoding.override=UTF-8 -Dfile.encoding=UTF-8 -Xbootclasspath/a:./conf -jar rpt-server-2.8.0.jar
 Restart=always
 RestartSec=5
 

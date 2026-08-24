@@ -14,4 +14,5 @@
   * [🔐 SSL 证书](SSL-Certificates)
 * **深入**
   * [🏗️ 架构设计](Architecture)
+  * [🔀 MUX 技术方案](https://github.com/iamlinhui/rpt/blob/master/doc/MUX.md)
 

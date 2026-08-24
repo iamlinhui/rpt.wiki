@@ -28,7 +28,7 @@ mvn clean package -Dmaven.test.skip=true
 将以下文件上传到公网服务器：
 
 ```
-rpt-server-2.7.0.jar
+rpt-server-2.8.0.jar
 conf/
 ├── server.yml
 ├── ca.crt
@@ -50,7 +50,7 @@ token:
 启动：
 
 ```bash
-java -jar rpt-server-2.7.0.jar -c conf/server.yml
+java -jar rpt-server-2.8.0.jar -c conf/server.yml
 ```
 
 ## 第三步：启动客户端
@@ -73,7 +73,7 @@ config:
 **Java 客户端：**
 
 ```bash
-java -jar rpt-client-2.7.0.jar -c conf/client.yml
+java -jar rpt-client-2.8.0.jar -c conf/client.yml
 ```
 
 **Go 客户端：**

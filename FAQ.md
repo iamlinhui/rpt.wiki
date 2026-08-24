@@ -126,7 +126,7 @@ docker run -d \
   -v /opt/rpt/conf:/home/rpt/conf \
   --restart=always \
   --name rpt-client \
-  promptness/rpt-client:2.7.0
+  promptness/rpt-client:2.8.0
 ```
 
 将 `client.yml`、`ca.crt`、`client.crt`、`pkcs8_client.key` 放入 `/opt/rpt/conf/`。

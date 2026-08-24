@@ -33,6 +33,11 @@ dashboardPort: 7476
 dashboardUser: admin
 dashboardPassword: admin
 
+# 通道级背压（可选，以下为默认值）
+highWater: 262144       # 高水位（字节），默认 256KB
+lowWater: 65536         # 低水位（字节），默认 64KB
+capacity: 4194304       # 硬上限（字节），默认 4MB
+
 # 客户端授权 Token 列表
 token:
   - clientKey: b0cc39c7-1b78-4ff6-9486-020399f569e9
@@ -98,6 +103,16 @@ token:
 
 每个 `clientKey` 可以限制其绑定的端口范围，防止客户端绑定到关键端口（如 22、80 等）。服务端还会强制拒绝 `< 1024` 或 `> 65535` 的端口。
 
+### 通道级背压（可选）
+
+| 参数 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `highWater` | long | `262144` (256KB) | 单通道积压达此值时向对端发 TYPE_PAUSE |
+| `lowWater` | long | `65536` (64KB) | 单通道积压排空到此值时发 TYPE_RESUME |
+| `capacity` | long | `4194304` (4MB) | 单通道积压硬上限，触及即关闭该通道 |
+
+> 以上参数均为可选，不配置时使用默认值。详见 [MUX 技术方案](https://github.com/iamlinhui/rpt/blob/tunnel_new/doc/MUX.md)。
+
 ### 端口范围示例
 
 ```yaml
@@ -126,10 +141,10 @@ token:
 
 ```bash
 # 基础启动
-java -jar rpt-server-2.7.0.jar -c server.yml
+java -jar rpt-server-2.8.0.jar -c server.yml
 
 # 生产环境（配置在 conf/ 目录）
 java -server -XX:+UseG1GC -XX:MaxGCPauseMillis=200 \
      -Xbootclasspath/a:./conf \
-     -jar rpt-server-2.7.0.jar
+     -jar rpt-server-2.8.0.jar
 ```

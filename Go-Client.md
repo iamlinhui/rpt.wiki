@@ -9,7 +9,8 @@
 - 单二进制文件，无需运行时环境
 - 交叉编译支持 Linux / Windows / macOS / ARM
 - TLS 双向认证
-- 连接池预热 + 复用
+- 隧道多路复用（k 通道复用 n 条隧道）
+- 通道级背压（ChannelBuf 水位线 + PAUSE/RESUME）
 - 心跳保活 + 自动重连
 - TCP / UDP / HTTP / SOCKS5 代理
 
@@ -74,8 +75,10 @@ rpt-client-go/
 ├── protocol/
 │   ├── codec.go         # TLS 连接封装、心跳保活
 │   └── message.go       # 协议消息编解码
-├── proxy/
-│   └── pool.go          # TLS 连接池（预热 + 复用）
+├── tunnel/
+│   └── pool.go          # 隧道池（n 条隧道，轮询 + 自动补连）
+├── mux/
+│   └── channel.go       # ChannelBuf（带水位线的阻塞队列）
 ├── client.yml           # 配置文件（示例）
 ├── ca.crt               # CA 证书
 ├── client.crt           # 客户端证书
@@ -88,7 +91,9 @@ rpt-client-go/
 |------|----------|------------|
 | 运行环境 | 无需（独立二进制） | JDK/JRE 8+ |
 | 内存占用 | ~10MB | ~100MB |
-| 连接池 | 预热 3 连接，最大 16 | 按需创建 |
+| 隧道池 | n 条共享隧道，轮询分配 | n 条共享隧道，轮询分配 |
+| 通道缓冲 | ChannelBuf（mutex + cond 阻塞队列） | ChannelBuffer（eventLoop + ArrayDeque） |
+| 背压暂停 | SetReadDeadline 打断 Read + resumeCh 唤醒 | setAutoRead(false) |
 | 序列化 | JSON | Protostuff |
 | ProxyType | 字符串字面量比较 (TCP/HTTP/UDP/SOCKS5) | 枚举 (TCP/HTTP/UDP/SOCKS5) |
 | 心跳 | 应用层 keepalive（15s 检查 / 30s 写空闲 / 90s 读超时） | Netty IdleCheckHandler(60s 读 / 30s 写) |

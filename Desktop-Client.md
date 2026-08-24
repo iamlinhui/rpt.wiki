@@ -2,7 +2,7 @@
 
 基于 [Wails](https://wails.io/) (Go + Web 前端) 的图形界面客户端，无需手动编辑配置文件。
 
-> 项目中只有这一个桌面客户端（基于 Wails v2）；不存在 JavaFX 版本的桌面客户端。源码位于 `rpt-desktop-go/`，产品版本 2.7.0。
+> 项目中只有这一个桌面客户端（基于 Wails v2）；不存在 JavaFX 版本的桌面客户端。源码位于 `rpt-desktop-go/`，产品版本 2.8.0。
 
 ---
 

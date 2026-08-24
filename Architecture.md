@@ -25,23 +25,23 @@ graph TB
     end
 
     subgraph "SSL 加密隧道"
-        TUN["🔒 mTLS 加密通道<br/>Protostuff / JSON 序列化"]
+        TUN["🔒 mTLS 加密通道 × n<br/>k 个会话复用 n 条隧道"]
     end
 
     subgraph "内网环境 rpt-client"
         CC["控制连接<br/>注册/心跳/通知"]
-        PP["代理连接池<br/>TLS 连接复用"]
+        TP["TunnelPool<br/>n 条共享隧道"]
         LC["本地连接"]
 
-        PP --> RDP["RDP<br/>:3389"]
-        PP --> SSH["SSH<br/>:22"]
-        PP --> WEB["Web<br/>:8080"]
-        PP --> DB["DB<br/>:3306"]
+        LC --> RDP["RDP<br/>:3389"]
+        LC --> SSH["SSH<br/>:22"]
+        LC --> WEB["Web<br/>:8080"]
+        LC --> DB["DB<br/>:3306"]
     end
 
     SA <--> TUN
     TUN <--> CC
-    TUN <--> PP
+    TUN <--> TP
 ```
 
 服务端由三个独立的 Netty 应用组成，均由 `ServerApplication.main` 启动：
@@ -56,18 +56,16 @@ graph TB
 graph LR
     subgraph "Client → Server 连接"
         CTRL["控制连接<br/>单条 mTLS"]
-        P1["代理连接 1<br/>独立 TLS"]
-        P2["代理连接 2<br/>独立 TLS"]
-        P3["代理连接 3<br/>独立 TLS"]
+        T1["隧道 1<br/>共享 TLS"]
+        T2["隧道 2<br/>共享 TLS"]
     end
 
-    CTRL -->|"REGISTER / AUTH<br/>CONNECTED / DISCONNECTED<br/>KEEPALIVE"| S["rpt-server"]
-    P1 -->|"DATA (session A)"| S
-    P2 -->|"DATA (session B)"| S
-    P3 -->|"DATA (session C)"| S
+    CTRL -->|"REGISTER / AUTH<br/>CONNECTED / DISCONNECTED<br/>TUNNEL / KEEPALIVE"| S["rpt-server"]
+    T1 -->|"DATA (ch A, ch B)"| S
+    T2 -->|"DATA (ch C, ch D)"| S
 ```
 
-每个代理会话一条独立 TLS 连接，完全隔离，一个会话故障不影响其他。
+k 个代理会话复用 n 条共享 TLS 隧道，按 `channelId` 路由。隧道池轮询分配，断线自动补连。每条隧道上的会话通过 `STREAM_SET` 反向索引管理。
 
 ## 协议设计
 
@@ -105,6 +103,9 @@ graph LR
 | `TYPE_DISCONNECTED` | 双向 | 连接断开通知 |
 | `TYPE_KEEPALIVE` | 双向 | 心跳保活 |
 | `TYPE_DATA` | 双向 | 业务数据转发 |
+| `TYPE_TUNNEL` | Client → Server | 共享数据隧道注册（携带 clientKey + serverId） |
+| `TYPE_PAUSE` | 双向 | 通道级背压：缓冲区达高水位，通知对端暂停读取 |
+| `TYPE_RESUME` | 双向 | 通道级背压：缓冲区排空至低水位，通知对端恢复读取 |
 
 ## 安全模型
 
@@ -160,24 +161,41 @@ graph LR
 ## 背压流控
 
 ```mermaid
-sequenceDiagram
-    participant E as 外部连接
-    participant T as TcpHandler
-    participant P as ProxyChannel
-
-    Note over E,P: 正常流转
-    E->>T: 数据
-    T->>P: 转发
-
-    Note over E,P: 下游写满
-    P-->>T: isWritable() = false
-    T-->>E: setAutoRead(false) 暂停读取
-    Note over E: 停止读取，TCP 窗口通知对方减速
-
-    Note over E,P: 下游恢复
-    P-->>T: isWritable() = true
-    T-->>E: setAutoRead(true) 恢复读取
+graph TD
+    subgraph "隧道级（已有）"
+        TN_W["隧道写缓冲区满"] -->|setAutoRead false| ALL["隧道上所有通道"]
+        TN_W2["隧道写缓冲区恢复"] -->|setAutoRead true| SKIP["跳过 PAUSED=true 的通道"]
+    end
+    subgraph "通道级（新增）"
+        CH_W["单通道缓冲区达高水位"] -->|TYPE_PAUSE| ONE["仅该通道"]
+        CH_W2["单通道缓冲区排空"] -->|TYPE_RESUME| ONE2["仅该通道"]
+    end
+    SKIP -.->|PAUSED 标记保护| ONE
 ```
+
+| 层级 | 触发条件 | 粒度 | 机制 |
+|------|----------|------|------|
+| **隧道级** | 隧道 TCP 写缓冲区满 | 所有通道 | `channelWritabilityChanged` → `setAutoRead` |
+| **通道级** | 单通道缓冲区达高/低水位 | 单个通道 | `ChannelBuffer` → `onPause/onResume` 回调 → `TYPE_PAUSE/RESUME` |
+
+### ChannelBuffer 工作流程
+
+```mermaid
+graph TD
+    WRITE["write(data)"] --> FAST{"快路径:<br/>!paused && 队列空 && 可写?"}
+    FAST -->|是| DIRECT["直接 writeAndFlush，绕开队列"]
+    FAST -->|否| QUEUE["入队, 检查水位"]
+    QUEUE -->|"bytes≥highWater && !paused"| PAUSE["onPause() → TYPE_PAUSE"]
+    QUEUE --> DRAIN["doDrain(): 排空"]
+    DRAIN -->|"bytes≤lowWater && paused"| RESUME["onResume() → TYPE_RESUME"]
+```
+
+- **快路径**：队列空 + 可写 + 未暂停 → 直接写出，绕开队列和水位线
+- **水位线**：高水位(256KB)穿越发 PAUSE，低水位(64KB)穿越发 RESUME，`paused` 标记保证一次 PAUSE 只对应一次 RESUME
+- **硬上限**：积压超过 capacity(4MB) 说明对端没遵守背压，关闭该通道（不丢数据）
+- **PAUSED 标记**：接收方收到 PAUSE 后设 `PAUSED=true`，隧道级恢复时跳过该通道，防止误覆盖
+
+> 详见 [MUX 技术方案](https://github.com/iamlinhui/rpt/blob/tunnel_new/doc/MUX.md)
 
 ## TCP 代理流程
 
@@ -192,25 +210,24 @@ sequenceDiagram
     S->>S: TcpHandler.channelActive()<br/>autoRead=false
     S->>C: TYPE_CONNECTED (channelId)
 
-    C->>C: 从连接池取 proxyConn
+    C->>C: 从 TunnelPool 轮询取隧道
     C->>L: 连接 localIp:localPort
-    C->>S: TYPE_CONNECTED (回复)
+    C->>S: TYPE_CONNECTED (回复, 经隧道)
 
-    S->>S: 绑定 proxyChannel ↔ externalChannel<br/>autoRead=true
+    S->>S: 绑定 tunnel ↔ externalChannel<br/>autoRead=true
 
     loop 数据双向转发
         U->>S: 数据
-        S->>C: TYPE_DATA
+        S->>C: TYPE_DATA (经共享隧道)
         C->>L: 转发
         L->>C: 响应
-        C->>S: TYPE_DATA
+        C->>S: TYPE_DATA (经共享隧道)
         S->>U: 响应
     end
 
     U->>S: 断开
     S->>C: TYPE_DISCONNECTED
     C->>L: 关闭
-    C->>C: proxyConn 归还连接池
 ```
 
 ## HTTP 代理流程
@@ -260,23 +277,22 @@ sequenceDiagram
     S->>C: TYPE_CONNECTED (channelId + 目标地址)
 
     C->>L: 连接目标 IP:Port (动态指定)
-    C->>S: TYPE_CONNECTED (回复)
+    C->>S: TYPE_CONNECTED (回复, 经隧道)
 
-    S->>S: 绑定 proxyChannel ↔ externalChannel<br/>autoRead=true
+    S->>S: 绑定 tunnel ↔ externalChannel<br/>autoRead=true
 
     loop 数据双向转发
         U->>S: 数据
-        S->>C: TYPE_DATA
+        S->>C: TYPE_DATA (经共享隧道)
         C->>L: 转发
         L->>C: 响应
-        C->>S: TYPE_DATA
+        C->>S: TYPE_DATA (经共享隧道)
         S->>U: 响应
     end
 
     U->>S: 断开
     S->>C: TYPE_DISCONNECTED
     C->>L: 关闭
-    C->>C: proxyConn 归还连接池
 ```
 
 > SOCKS5 与 TCP 的核心区别：目标 `IP:Port` 不在 `client.yml` 预配置，而是由 SOCKS5 客户端在每个连接的握手阶段动态指定，再经 SSL 隧道交由内网客户端代为连接。
@@ -338,29 +354,22 @@ sequenceDiagram
 | Java 客户端 | `IdleCheckHandler(60, 30, 0)` | 30s 写 / 60s 读 |
 | Go 客户端 | 应用层 keepalive goroutine：15s 检查，30s 写空闲发送心跳，90s 读超时判定断开 | 30s 写 / 90s 读 |
 
-## 连接池（Go 客户端）
+## 隧道池与多路复用
 
 ```mermaid
 graph LR
-    subgraph "连接池 Pool"
-        Q["chan *Conn<br/>缓冲通道"]
-        C1["TLS Conn 1"]
-        C2["TLS Conn 2"]
-        C3["TLS Conn 3"]
-        Q --- C1
-        Q --- C2
-        Q --- C3
+    subgraph "TunnelPool (Java/Go)"
+        INIT["Init()<br/>建立 n 条隧道"] --> T1["隧道 1"]
+        INIT --> T2["隧道 2"]
+        INIT --> T3["隧道 3"]
     end
 
-    INIT["Init()"] -->|"预热 3 条"| Q
-    GET["Get()"] -->|"优先从池取<br/>池空则新建"| Q
-    PUT["Put()"] -->|"归还<br/>池满则关闭"| Q
-
-    C1 -.->|"keepalive goroutine<br/>30s 心跳"| C1
+    PICK["Pick()"] -->|"轮询选取<br/>承载新会话"| T2
+    T1 -.->|"断线自动补连<br/>指数退避"| T1
 ```
 
-- `Init()` 时预热 3 条 TLS 连接（`corePoolSize`）
-- `Get()` 优先从池中取，池空时同步新建
-- `Put()` 归还连接到池，池满则关闭
-- 每条连接内置 keepalive goroutine
-- 最大连接数 16（`maxPoolSize`）
+- 客户端认证成功后建立 n 条共享数据隧道（`TYPE_TUNNEL` 注册）
+- 每个外部会话通过 `channelId` 在隧道上路由，k 个会话复用 n 条隧道
+- `STREAM_SET` 反向索引：隧道断开时按索引清理其上所有会话
+- `Pick()` 轮询分配，负载均衡
+- 隧道断线自动补连（指数退避，上限 30s），不影响控制通道和其他隧道
